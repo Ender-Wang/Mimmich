@@ -12,6 +12,35 @@ enum AccountVault {
     private struct Contents: Codable {
         var entries: [Entry] = []
         var selected: String?
+        var serverProxies: [String: ProxyProfile]?
+    }
+
+    enum ProxyProfile: Codable, Equatable {
+        case configured(ServerProxy)
+        case invalid
+
+        init(from decoder: Decoder) throws {
+            if let proxy = try? ServerProxy(from: decoder) { self = .configured(proxy) }
+            else { self = .invalid }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            switch self {
+            case .configured(let proxy): try proxy.encode(to: encoder)
+            case .invalid:
+                // Persist the invalid state so an unrelated account save cannot enable a direct connection.
+                var container = encoder.singleValueContainer()
+                try container.encode(["invalid": true])
+            }
+        }
+    }
+
+    enum ProxyError: LocalizedError {
+        case invalidProfile
+
+        var errorDescription: String? {
+            String(localized: "The saved proxy is invalid. Edit or clear the proxy settings for this server.")
+        }
     }
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -61,12 +90,56 @@ enum AccountVault {
         UserDefaults.standard.bool(forKey: "accountVaultMigrated") ? nil : AccountStore.load()
     }
     static func loadEntries() throws -> [Entry] { try read().entries }
+    static func proxyProfile(for key: String) throws -> ProxyProfile? { try read().serverProxies?[key] }
+
+    static func proxy(for key: String) throws -> ServerProxy? {
+        switch try proxyProfile(for: key) {
+        case .some(.configured(let proxy)): proxy
+        case .some(.invalid): throw ProxyError.invalidProfile
+        case nil: nil
+        }
+    }
+
+    static func client(for account: AccountStore.Account) throws -> ImmichClient {
+        let proxy = try proxy(for: ServerProxy.serverKey(account.serverURL))
+        return try client(for: account, proxy: proxy)
+    }
+
+    static func client(for account: AccountStore.Account, proxy: ServerProxy?) throws -> ImmichClient {
+        if proxy != nil {
+            try ServerProxy.validateOrigin(account.serverURL)
+            try ServerProxy.validateOrigin(account.apiURL)
+        }
+        return ImmichClient(serverURL: account.serverURL, apiURL: account.apiURL, credential: account.credential, proxy: proxy)
+    }
+
+    static func saveProxy(_ proxy: ServerProxy?, for serverURL: URL) throws {
+        var contents = try read()
+        setProxy(proxy, for: serverURL, in: &contents)
+        try write(contents)
+    }
+
+    private static func setProxy(_ proxy: ServerProxy?, for serverURL: URL, in contents: inout Contents) {
+        var proxies = contents.serverProxies ?? [:]
+        proxies[ServerProxy.serverKey(serverURL)] = proxy.map(ProxyProfile.configured)
+        contents.serverProxies = proxies.isEmpty ? nil : proxies
+    }
     static func selectedEntry() throws -> Entry? {
         let contents = try read()
         return contents.entries.first { $0.id == contents.selected }
     }
     static func save(account: AccountStore.Account, user: User) throws {
+        try save(account: account, user: user, in: read())
+    }
+
+    static func save(account: AccountStore.Account, user: User, proxy: ServerProxy?) throws {
         var contents = try read()
+        setProxy(proxy, for: account.serverURL, in: &contents)
+        try save(account: account, user: user, in: contents)
+    }
+
+    private static func save(account: AccountStore.Account, user: User, in previous: Contents) throws {
+        var contents = previous
         let id = account.apiURL.absoluteString + "|" + user.id
         let entry = Entry(id: id, name: user.name, email: user.email, userID: user.id, account: account)
         contents.entries.removeAll { $0.id == id }

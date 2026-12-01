@@ -57,7 +57,7 @@ struct FinderAccessSettingsView: View {
             Button("Remove from Finder", role: .destructive) {
                 Task {
                     let id = FinderAccess.domainIdentifier(apiURL: entry.account.apiURL, userID: entry.userID)
-                    let client = ImmichClient(serverURL: entry.account.serverURL, apiURL: entry.account.apiURL, credential: entry.account.credential)
+                    let client = try? AccountVault.client(for: entry.account)
                     await model.disable(id, client: client)
                 }
             }
@@ -118,8 +118,15 @@ private struct FinderAccessAccountSection: View {
                     }
                 }.disabled(busy)
             }
+            if let location, location.proxyRoute != .system {
+                Button("Reconnect Proxy") { Task { await model.retryProxy(for: entry) } }
+                    .disabled(busy)
+            }
         } footer: {
-            if location == nil {
+            if location?.proxyRoute.isPaused == true {
+                Text("Finder is waiting for this server’s proxy settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if location == nil {
                 if case .apiKey = entry.account.credential {
                     Text("Finder uses this account's API key. It never opens the Locked Folder.")
                         .font(.caption).foregroundStyle(.secondary)

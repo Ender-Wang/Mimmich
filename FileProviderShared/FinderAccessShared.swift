@@ -68,6 +68,33 @@ enum FinderAccess {
         directory(for: domain)?.appendingPathComponent("configuration.json")
     }
 
+    private static func proxyBlockURL(for domain: String) -> URL? {
+        guard isDomainIdentifier(domain) else { return nil }
+        return rootDirectory?.appendingPathComponent("ProxyBlocked", isDirectory: true).appendingPathComponent(domain)
+    }
+
+    static func proxyRoute(for domain: String) -> FinderProxyRoute {
+        guard let url = proxyBlockURL(for: domain) else { return .paused }
+        do {
+            return FinderProxyRoute.stored(try Data(contentsOf: url))
+        } catch CocoaError.fileNoSuchFile { return .system }
+        catch CocoaError.fileReadNoSuchFile { return .system }
+        catch { return .paused }
+    }
+
+    static func setProxyRoute(_ route: FinderProxyRoute, for domain: String) throws {
+        guard let url = proxyBlockURL(for: domain) else { throw CocoaError(.fileWriteNoPermission) }
+        if route != .system {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(route).write(to: url, options: .atomic)
+        } else {
+            do { try FileManager.default.removeItem(at: url) }
+            catch CocoaError.fileNoSuchFile {}
+            catch CocoaError.fileReadNoSuchFile {}
+        }
+    }
+
     static func storeDirectory(for domain: String) -> URL? {
         directory(for: domain)?.appendingPathComponent("Replica", isDirectory: true)
     }
@@ -91,6 +118,26 @@ enum FinderAccess {
     static func removeFiles(_ domain: String) throws {
         guard let directory = directory(for: domain) else { return }
         if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+    }
+}
+
+/// Only the route state and revision are shared. Proxy credentials stay in the extension's Keychain.
+enum FinderProxyRoute: Codable, Equatable, Sendable {
+    case system
+    case paused
+    case pending(UUID)
+    case proxied(UUID)
+
+    static func stored(_ data: Data) -> Self {
+        guard let route = try? JSONDecoder().decode(Self.self, from: data), route != .system else { return .paused }
+        return route
+    }
+
+    var isPaused: Bool {
+        switch self {
+        case .paused, .pending: true
+        case .system, .proxied: false
+        }
     }
 }
 
@@ -121,4 +168,8 @@ struct FinderAccessConfiguration: Codable, Sendable, Equatable {
     func setCredential(_ credential: Data, reply: @escaping @Sendable (NSError?) -> Void)
     /// Deletes the extension's keychain item for this domain.
     func forgetCredential(reply: @escaping @Sendable (NSError?) -> Void)
+    /// Cancels in-flight requests after the app pauses this domain during a route change.
+    func cancelDirectRequests(reply: @escaping @Sendable (NSError?) -> Void)
+    /// Stores a JSON-encoded ServerProxy in the extension's Keychain for the pending route revision.
+    func setProxyProfile(_ profile: Data, revision: String, reply: @escaping @Sendable (NSError?) -> Void)
 }

@@ -68,7 +68,7 @@ struct AssetViewer: View {
             if viewer?.window != nil && !isPresentation {
                 Color(nsColor: .windowBackgroundColor)
             } else if item.isVideo {
-                VideoPlayerView(url: session.client.videoURL(item.id), headers: session.client.credential?.headers ?? [:],
+                AssetVideoPlayer(client: session.client, assetID: item.id,
                                 playing: viewer?.slideshow != true || viewer?.paused != true,
                                 onFinished: videoFinished,
                                 onProgress: { viewer?.videoStalledElapsed = 0 },
@@ -81,9 +81,8 @@ struct AssetViewer: View {
                               zoomRequest: zoomRequest)
                     .id(item.id)
                 if playLive, let videoID = item.livePhotoVideoID {
-                    VideoPlayerView(
-                        url: session.client.videoURL(videoID),
-                        headers: session.client.credential?.headers ?? [:],
+                    AssetVideoPlayer(
+                        client: session.client, assetID: videoID,
                         showsControls: false,
                         onFinished: { playLive = false })
                         .id(videoID)
@@ -340,15 +339,38 @@ private struct ZoomableImage: View {
     }
 }
 
-/// Authenticated range playback. Sound settings persist across assets and app launches.
-struct VideoPlayerView: NSViewRepresentable {
-    let url: URL
-    let headers: [String: String]
+struct AssetVideoPlayer: View {
+    let client: ImmichClient
+    let assetID: String
     var showsControls = true
     var playing = true
     var onFinished: (@MainActor @Sendable () -> Void)?
     var onProgress: (@MainActor @Sendable () -> Void)?
     var onFailed: (@MainActor @Sendable () -> Void)?
+    @State private var error: String?
+
+    var body: some View {
+        if let error {
+            Label(error, systemImage: "exclamationmark.triangle").padding()
+        } else {
+            VideoPlayerView(client: client, assetID: assetID, showsControls: showsControls, playing: playing,
+                            onFinished: onFinished, onProgress: onProgress, onFailed: { failure in
+                if client.proxy != nil { error = failure?.localizedDescription ?? String(localized: "Couldn’t stream this video through the proxy.") }
+                onFailed?()
+            })
+        }
+    }
+}
+
+/// Sound settings persist across assets and app launches.
+struct VideoPlayerView: NSViewRepresentable {
+    let client: ImmichClient
+    let assetID: String
+    var showsControls = true
+    var playing = true
+    var onFinished: (@MainActor @Sendable () -> Void)?
+    var onProgress: (@MainActor @Sendable () -> Void)?
+    var onFailed: (@MainActor @Sendable (Error?) -> Void)?
     @AppStorage("viewer.videoLoop") private var loop = false
     @AppStorage("viewer.videoSpeed") private var speed = 1.0
 
@@ -358,8 +380,22 @@ struct VideoPlayerView: NSViewRepresentable {
         view.allowsPictureInPicturePlayback = showsControls
         view.showsFullScreenToggleButton = false
         view.videoGravity = .resizeAspect
-        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers]))
+        let asset: AVURLAsset
+        if client.proxy != nil {
+            let loader = ProxyVideoResourceLoader(client: client, assetID: assetID)
+            asset = AVURLAsset(url: loader.url, options: [
+                AVURLAssetReferenceRestrictionsKey: NSNumber(value: AVAssetReferenceRestrictions.forbidAll.rawValue)
+            ])
+            asset.resourceLoader.setDelegate(loader, queue: .main)
+            context.coordinator.loader = loader
+        } else {
+            asset = AVURLAsset(url: client.videoURL(assetID), options: [
+                "AVURLAssetHTTPHeaderFieldsKey": client.credential?.headers ?? [:]
+            ])
+        }
+        let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
+        if client.proxy != nil { player.automaticallyWaitsToMinimizeStalling = false }
         player.isMuted = UserDefaults.standard.bool(forKey: "viewer.videoMuted")
         player.volume = UserDefaults.standard.object(forKey: "viewer.videoVolume") as? Float ?? 1
         view.player = player
@@ -393,7 +429,8 @@ struct VideoPlayerView: NSViewRepresentable {
     @MainActor final class Coordinator {
         var onFinished: (@MainActor @Sendable () -> Void)?
         var onProgress: (@MainActor @Sendable () -> Void)?
-        var onFailed: (@MainActor @Sendable () -> Void)?
+        var onFailed: (@MainActor @Sendable (Error?) -> Void)?
+        var loader: ProxyVideoResourceLoader?
         private weak var player: AVPlayer?
         private var progressToken: Any?
         private var lastTime = CMTime.zero
@@ -415,7 +452,8 @@ struct VideoPlayerView: NSViewRepresentable {
             observations = [
                 item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
                     if item.status == .failed {
-                        Task { @MainActor [weak self] in self?.onFailed?() }
+                        let error = item.error
+                        Task { @MainActor [weak self] in self?.onFailed?(error) }
                     }
                 },
                 player.observe(\.volume, options: [.new]) { player, _ in UserDefaults.standard.set(player.volume, forKey: "viewer.videoVolume") },
@@ -434,6 +472,8 @@ struct VideoPlayerView: NSViewRepresentable {
         }
 
         func stop() {
+            loader?.stop()
+            loader = nil
             if let token { NotificationCenter.default.removeObserver(token) }
             token = nil
             observations = []

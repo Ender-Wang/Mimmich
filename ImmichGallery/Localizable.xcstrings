@@ -1,6 +1,226 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Couldn’t stream this video through the proxy.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile riprodurre questo video in streaming tramite il proxy."
+          }
+        }
+      }
+    },
+    "Finder is waiting for this server’s proxy settings.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il Finder è in attesa delle impostazioni proxy per questo server."
+          }
+        }
+      }
+    },
+    "Reconnect Proxy": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconnetti proxy"
+          }
+        }
+      }
+    },
+    "The saved proxy is invalid. Edit or clear the proxy settings for this server.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il proxy salvato non è valido. Modifica o rimuovi le impostazioni proxy per questo server."
+          }
+        }
+      }
+    },
+    "For SOCKS5 authentication, enter a username and password of up to 255 bytes each.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per l’autenticazione SOCKS5, inserisci un nome utente e una password di massimo 255 byte ciascuno."
+          }
+        }
+      }
+    },
+    "Browser sign-in uses system network settings. If it cannot reach this server, use an API key or password.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accesso tramite browser usa le impostazioni di rete del sistema. Se il browser non raggiunge il server, usa una chiave API o una password."
+          }
+        }
+      }
+    },
+    "Couldn't connect through the proxy. Check the proxy address and whether it can reach the server.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile connettersi tramite il proxy. Controlla l’indirizzo del proxy e verifica che possa raggiungere il server."
+          }
+        }
+      }
+    },
+    "Couldn't establish a secure connection to the Immich server through the proxy. Check the server's HTTPS certificate.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile stabilire una connessione sicura al server Immich tramite il proxy. Controlla il certificato HTTPS del server."
+          }
+        }
+      }
+    },
+    "Enter a proxy hostname or IP address and a port from 1 to 65535. Enter a username if you supply a password.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci il nome host o l’indirizzo IP del proxy e una porta da 1 a 65535. Se inserisci una password, indica anche il nome utente."
+          }
+        }
+      }
+    },
+    "Enter an Immich server hostname. macOS can bypass the proxy for IP addresses and localhost.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci il nome host del server Immich. macOS può ignorare il proxy per gli indirizzi IP e per localhost."
+          }
+        }
+      }
+    },
+    "Finder access is updating for this server. Try again in a moment.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È in corso l’aggiornamento dell’accesso dal Finder per questo server. Riprova tra poco."
+          }
+        }
+      }
+    },
+    "Use an HTTPS Immich server address when a proxy is enabled.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa un indirizzo HTTPS del server Immich quando è attivo un proxy."
+          }
+        }
+      }
+    },
+    "Port": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porta"
+          }
+        }
+      }
+    },
+    "Proxy": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proxy"
+          }
+        }
+      }
+    },
+    "Proxy Host": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host del proxy"
+          }
+        }
+      }
+    },
+    "Proxy Password (Optional)": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password del proxy (facoltativa)"
+          }
+        }
+      }
+    },
+    "Proxy Port": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porta del proxy"
+          }
+        }
+      }
+    },
+    "Proxy Username (Optional)": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome utente del proxy (facoltativo)"
+          }
+        }
+      }
+    },
+    "Server Proxy": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proxy del server"
+          }
+        }
+      }
+    },
+    "System Settings": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni di sistema"
+          }
+        }
+      }
+    },
+    "The proxy rejected the connection. Check the proxy username and password.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il proxy ha rifiutato la connessione. Controlla il nome utente e la password del proxy."
+          }
+        }
+      }
+    },
+    "The server answered for a different account.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il server ha risposto per un altro account."
+          }
+        }
+      }
+    },
     "Cities": {
       "localizations": {
         "it": {

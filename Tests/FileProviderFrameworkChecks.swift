@@ -13,17 +13,23 @@ func check(_ condition: Bool, _ message: String, line: UInt = #line) {
 
 final class RecordingService: NSObject, FinderAccessService, @unchecked Sendable {
     let received = Mutex<[Data]>([])
+    let proxyProfiles = Mutex<[String: Data]>([:])
     func setCredential(_ credential: Data, reply: @escaping @Sendable (NSError?) -> Void) {
         received.withLock { $0.append(credential) }
         reply(nil)
     }
     func forgetCredential(reply: @escaping @Sendable (NSError?) -> Void) { reply(nil) }
+    func cancelDirectRequests(reply: @escaping @Sendable (NSError?) -> Void) { reply(nil) }
+    func setProxyProfile(_ profile: Data, revision: String, reply: @escaping @Sendable (NSError?) -> Void) {
+        proxyProfiles.withLock { $0[revision] = profile }
+        reply(nil)
+    }
 }
 
 struct Timeout: Error {}
 
 /// One call over a new connection to `endpoint`, as the app makes it after `getService`.
-func send(_ data: Data, to endpoint: NSXPCListenerEndpoint) async -> Error? {
+func send(_ data: Data, proxyRevision: String? = nil, to endpoint: NSXPCListenerEndpoint) async -> Error? {
     let connection = NSXPCConnection(listenerEndpoint: endpoint)
     connection.remoteObjectInterface = NSXPCInterface(with: FinderAccessService.self)
     connection.resume()
@@ -38,7 +44,8 @@ func send(_ data: Data, to endpoint: NSXPCListenerEndpoint) async -> Error? {
             finish(Timeout())
             return
         }
-        proxy.setCredential(data) { finish($0) }
+        if let proxyRevision { proxy.setProxyProfile(data, revision: proxyRevision) { finish($0) } }
+        else { proxy.setCredential(data) { finish($0) } }
         Task {
             try? await Task.sleep(for: .seconds(5))
             finish(Timeout())
@@ -68,6 +75,10 @@ func send(_ data: Data, to endpoint: NSXPCListenerEndpoint) async -> Error? {
             check(error == nil, "call \(index) over a repeated endpoint: \(String(describing: error))")
         }
         check(service.received.withLock { $0 } == (0..<3).map { Data("key \($0)".utf8) }, "every credential arrived once, in order")
+        let revision = UUID().uuidString
+        let profile = Data(#"{"transport":"socks5","host":"127.0.0.1","port":1080}"#.utf8)
+        check(await send(profile, proxyRevision: revision, to: accepting.endpoint) == nil, "accepted proxy handoff")
+        check(service.proxyProfiles.withLock { $0[revision] } == profile, "proxy profile arrived with its revision")
 
         // A peer that doesn't satisfy the code-signing requirement never reaches the service.
         let refused = RecordingService()
@@ -76,6 +87,8 @@ func send(_ data: Data, to endpoint: NSXPCListenerEndpoint) async -> Error? {
         let error = await send(Data("intruder".utf8), to: refusing.endpoint)
         check(error != nil && !(error is Timeout), "the requirement refuses the call: \(String(describing: error))")
         check(refused.received.withLock { $0 }.isEmpty, "nothing reached the service")
+        check(await send(profile, proxyRevision: revision, to: refusing.endpoint) != nil, "only an authenticated peer may set a proxy")
+        check(refused.proxyProfiles.withLock { $0 }.isEmpty, "the refused proxy profile never reached the service")
 
         // Without a requirement (unsigned and ad-hoc builds), no connection is accepted at all.
         let unsigned = RecordingService()
