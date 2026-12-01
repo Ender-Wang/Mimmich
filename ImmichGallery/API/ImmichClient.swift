@@ -278,7 +278,20 @@ final class ImmichClient: Sendable {
         return config
     }
 
+    /// Session cookies earlier versions stored after password and SSO sign-ins. AVFoundation still reads the shared
+    /// store for direct video playback, so they are removed once rather than only ignored.
+    private static let purgedStoredSessionCookies: Void = {
+        let storage = HTTPCookieStorage.shared
+        storage.cookies?.filter { $0.name.hasPrefix("immich_") }.forEach(storage.deleteCookie)
+    }()
+
     static func makeSession(_ configuration: URLSessionConfiguration, proxy: ServerProxy?) -> URLSession {
+        // Requests authenticate only with their own credential headers. Immich checks its session cookie before
+        // `x-api-key`, so a cookie left by an earlier password sign-in would reject or impersonate an API key account.
+        _ = purgedStoredSessionCookies
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
         guard let proxy else { return URLSession(configuration: configuration) }
         proxy.configure(configuration)
         return URLSession(configuration: configuration, delegate: ProxyRedirectDelegate(), delegateQueue: nil)
